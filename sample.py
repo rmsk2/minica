@@ -32,7 +32,7 @@ try:
     minica.REPO.use_new_getters("auto-ca-cache", existing_secret, new_secret)
     minica.set_ca_dir("./")
     minica.CDP_URL = 'http://crl.test.com/test-ca.crl'
-    use_legacy = True
+    use_legacy = False
 
     generator = minica.NewCommand()
     server_issuer = minica.NewServerCommand()
