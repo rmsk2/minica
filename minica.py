@@ -455,6 +455,7 @@ class OpenSSLCertIssuer:
         self.org_name = ""
         self.extensions_section = ""
         self.include_cdp = False
+        self.use_legacy_algorithms = False
         self.secret_getter = secret_getter
         self.__report = reporter_func
 
@@ -509,6 +510,10 @@ class OpenSSLCertIssuer:
             exc.execute_command(cmd)
                 
             cmd = ["openssl", "pkcs12", "-inkey", key_file, "-in", cert_file, "-export", "-password", f"pass:{p12_pass1}", "-out", pfx_file]
+
+            if self.use_legacy_algorithms:
+                cmd.append("-legacy")
+
             exc.exception_str = 'Creating PFX file failed'
             exc.execute_command(cmd)            
             
@@ -529,7 +534,7 @@ class OpenSSLCertIssuer:
 class NewServerCommand(Command):
     def __init__(self, print_messages = SHOW_PROG_OUTPUT):
         super().__init__('srvcrt', print_messages)
-        self.help_msg = '       srvcrt --ca <caname> --cn <name> [<name> ...] --pem <pemfile> --pfx <pfxfile> [--cdp] [--split]\n'
+        self.help_msg = '       srvcrt --ca <caname> --cn <name> [<name> ...] --pem <pemfile> --pfx <pfxfile> [--cdp] [--split] [--legacy]\n'
     
     def __parse_args_alt(self, args):
         parser = argparse.ArgumentParser("minica srvcrt command", "minica srvcrt <options>", "Create a new TLS server certificate")
@@ -539,6 +544,7 @@ class NewServerCommand(Command):
         parser.add_argument("--pfx", required=True, help="File into which the PFX version of the certificate is written")
         parser.add_argument('--cdp', action='store_true', required=False, help="If present include CRL Distribution Point")
         parser.add_argument('--split', action='store_true', required=False, help="If present separate PEM files for cert and key are written")
+        parser.add_argument('--legacy', action='store_true', required=False, help="If present use legacy algorithms")
 
         return parser.parse_args(args[1:])
     
@@ -568,23 +574,24 @@ class NewServerCommand(Command):
 
         return ini        
 
-    def make_server_cert(self, ca_name, common_names, key_file_out, pfx_file, cdp, split_pem):
+    def make_server_cert(self, ca_name, common_names, key_file_out, pfx_file, cdp, split_pem, legacy = False):
         issuer = OpenSSLCertIssuer(ca_name, self, self.report)
         issuer.common_names = common_names
         issuer.key_bits = SERVER_KEY_BITS
         issuer.include_cdp = cdp
+        issuer.use_legacy_algorithms = legacy
         issuer.split_pem = split_pem
         issuer.issue_cert(key_file_out, pfx_file, self.__make_config)
 
     def proc_int(self, args):
         params = self.__parse_args_alt(args)
-        self.make_server_cert(params.ca, params.cn, params.pem, params.pfx, params.cdp, params.split)
+        self.make_server_cert(params.ca, params.cn, params.pem, params.pfx, params.cdp, params.split, params.legacy)
 
 
 class NewClientCommand(Command):
     def __init__(self, print_messages = SHOW_PROG_OUTPUT):
         super().__init__('clientcrt', print_messages)
-        self.help_msg = '       clientcrt --ca <caname> --cn <name> --pfx <pfxfile> [--cdp]\n'
+        self.help_msg = '       clientcrt --ca <caname> --cn <name> --pfx <pfxfile> [--cdp] [--legacy]\n'
 
     def __parse_args_alt(self, args):
         parser = argparse.ArgumentParser("OpenSSL CA clientcrt command", "minica clientcrt <options>", "Create a new certificate for TLS client authentication")
@@ -592,6 +599,7 @@ class NewClientCommand(Command):
         parser.add_argument("--cn", required=True, help="CommonName which is to be used to create the client certificate")
         parser.add_argument("--pfx", required=True, help="File into which the created certificate is written in PFX format")
         parser.add_argument('--cdp', action='store_true', required=False, help="If present include CRL Distribution Point")
+        parser.add_argument('--legacy', action='store_true', required=False, help="If present use legacy algorithms")
 
         return parser.parse_args(args[1:])
     
@@ -612,17 +620,18 @@ class NewClientCommand(Command):
 
         return ini 
 
-    def make_client_cert(self, ca_name, common_name, p12_file_name, cdp):
+    def make_client_cert(self, ca_name, common_name, p12_file_name, cdp, legacy = False):
         issuer = OpenSSLCertIssuer(ca_name, self, self.report)
         issuer.key_bits = CLIENT_KEY_BITS
         issuer.common_names = [common_name]
         issuer.write_pem = False
         issuer.include_cdp = cdp
+        issuer.use_legacy_algorithms = legacy
         issuer.issue_cert("", p12_file_name, self.__make_config)
 
     def proc_int(self, args):
         params = self.__parse_args_alt(args)
-        self.make_client_cert(params.ca, params.cn, params.pfx, params.cdp)
+        self.make_client_cert(params.ca, params.cn, params.pfx, params.cdp, params.legacy)
 
 
 class ChangeCAPwCommand(Command):
@@ -670,7 +679,7 @@ class ChangeCAPwCommand(Command):
 class NewMailCommand(Command):
     def __init__(self, print_messages = SHOW_PROG_OUTPUT):
         super().__init__('mailcrt', print_messages)
-        self.help_msg = '       mailcrt --ca <caname> --cn <name> --mail <mail address> --type <encauth|enc|auth> --pfx <pfxfile> [--cdp]\n'
+        self.help_msg = '       mailcrt --ca <caname> --cn <name> --mail <mail address> --type <encauth|enc|auth> --pfx <pfxfile> [--cdp] [--legacy]\n'
 
     def __parse_args_alt(self, args):
         parser = argparse.ArgumentParser("OpenSSL CA mailcrt command", "minica mailcrt <options>", "Create a new S/MIME certificate")
@@ -680,6 +689,7 @@ class NewMailCommand(Command):
         parser.add_argument("--mail", required=True, help="Mail address which is to be used to create the certificate")
         parser.add_argument("--type", choices=['encauth', 'enc', 'auth'], required=True, help="Type of KeyUsage to use in the certificate")
         parser.add_argument('--cdp', action='store_true', required=False, help="If present include CRL Distribution Point")
+        parser.add_argument('--legacy', action='store_true', required=False, help="If present use legacy algorithms")
 
         return parser.parse_args(args[1:])
     
@@ -708,7 +718,7 @@ class NewMailCommand(Command):
 
         return ini
 
-    def make_mail_cert(self, ca_name, common_name, mailaddress, cert_type, p12_file_name, cdp):
+    def make_mail_cert(self, ca_name, common_name, mailaddress, cert_type, p12_file_name, cdp, legacy = False):
         issuer = OpenSSLCertIssuer(ca_name, self, self.report)
         issuer.common_names = [common_name]
         issuer.write_pem = False
@@ -717,11 +727,12 @@ class NewMailCommand(Command):
         issuer.cert_type = cert_type
         issuer.org_unit = DEFAULT_OU
         issuer.include_cdp = cdp
+        issuer.use_legacy_algorithms = legacy
         issuer.issue_cert("", p12_file_name, self.__make_config)
 
     def proc_int(self, args):
         params = self.__parse_args_alt(args)
-        self.make_mail_cert(params.ca, params.cn, params.mail, params.type, params.pfx, params.cdp)
+        self.make_mail_cert(params.ca, params.cn, params.mail, params.type, params.pfx, params.cdp, params.legacy)
 
 
 class MakeCRLCommand(Command):

@@ -19,9 +19,9 @@ their options:
 minica <command> <options>
 The following commands are allowed:
        new --ca <name> --org <orgname> [--rootcert <filename>]
-       clientcrt --ca <caname> --cn <name> --pfx <pfxfile> [--cdp]
-       srvcrt --ca <caname> --cn <name> [<name> ...] --pem <pemfile> --pfx <pfxfile> [--cdp] [--split]
-       mailcrt --ca <caname> --cn <name> --mail <mail address> --type <encauth|enc|auth> --pfx <pfxfile> [--cdp]
+       clientcrt --ca <caname> --cn <name> --pfx <pfxfile> [--cdp] [--legacy]
+       srvcrt --ca <caname> --cn <name> [<name> ...] --pem <pemfile> --pfx <pfxfile> [--cdp] [--split] [--legacy]
+       mailcrt --ca <caname> --cn <name> --mail <mail address> --type <encauth|enc|auth> --pfx <pfxfile> [--cdp] [--legacy]
        crl --ca <caname>
        revoke --ca <caname> --serial <serial number of cert to revoke>
        list --ca <caname>
@@ -40,7 +40,9 @@ is copied to the specified file. It can then be used to configure the trust sett
 The three commands `srvcrt`, `mailcrt` and `clientcrt` can be used to issue TLS server, S/MIME oder TLS client certificates.
 A server certificate can contain several SANs as specified by the `--cn` option. If the `--cdp` option is present a
 `CRLDistributionPoint` Extension is included in the certificate which points browsers or other software to a HTTP URL 
-where a Certificate Revocation List of the CA can be found (see below on how to set this URL and how to create a CRL). 
+where a Certificate Revocation List of the CA can be found (see below on how to set this URL and how to create a CRL).
+If the `--legacy` option is present legacy algorithms (Triple-DES and RC2-40) are used for encryption of private keys
+and certificates in the generated PFX file.
 
 When a server certificate is created the certificate and its corresponding private RSA-key will not only be
 returned in PKCS#12 or PFX format but also in PEM format. When the option `--split` is present, then separate

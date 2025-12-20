@@ -32,6 +32,7 @@ try:
     minica.REPO.use_new_getters("auto-ca-cache", existing_secret, new_secret)
     minica.set_ca_dir("./")
     minica.CDP_URL = 'http://crl.test.com/test-ca.crl'
+    use_legacy = True
 
     generator = minica.NewCommand()
     server_issuer = minica.NewServerCommand()
@@ -44,19 +45,27 @@ try:
     generator.make_new(CA_NAME, CA_ORG, f"{CA_NAME}_root.crt")
 
     divider()    
-    server_issuer.make_server_cert(CA_NAME, ["server1", "server1.test.com"], "server1", "server1.pfx", True, True)    
+    server_issuer.make_server_cert(CA_NAME, ["server1", "server1.test.com"], "server1", "server1.pfx", True, True, use_legacy)
     
     divider()
-    server_issuer.make_server_cert(CA_NAME, ["server2.test.conm"], "server2", "server2.pfx", False, True)
+    server_issuer.make_server_cert(CA_NAME, ["server2.test.conm"], "server2", "server2.pfx", False, True, use_legacy)
     
     divider()
-    server_issuer.make_server_cert(CA_NAME, ["revoke.test.com", "revoke"], "revoke", "revoke.pfx", False, True)
+    server_issuer.make_server_cert(CA_NAME, ["revoke.test.com", "revoke"], "revoke", "revoke.pfx", False, True, use_legacy)
 
     divider()
     revoker.make_revoke(CA_NAME, "04")
 
     divider()
     crl.make_crl(CA_NAME, "test-ca.crl")
+
+    client_issuer = minica.NewClientCommand()
+    divider()
+    client_issuer.make_client_cert(CA_NAME, "Testclient", "client.pfx", False, use_legacy)
+
+    mail_issuer = minica.NewMailCommand()
+    divider()
+    mail_issuer.make_mail_cert(CA_NAME, "Mailtest", "niemand@nix.de", "auth", "mail.pfx", False, use_legacy)
 
 except Exception as e:
     print(e)
