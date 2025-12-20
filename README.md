@@ -212,7 +212,7 @@ a new CA, issues three TLS certificates using this CA, revokes one of the certs 
 All published revisions beginning with commit [4389afa](https://github.com/rmsk2/minica/commit/4389afabbf7a307b7d027ebfe10dbbb25fb8813a) 
 and before commit [add4d86](https://github.com/rmsk2/minica/commit/add4d866446674f0aad28cd522888bd10aedc827) 
 suffered from a bug which caused all passwords to be set to the string `None`. Commit add4d86 fixed the bug and was created on 05 october 2024. 
-The repo was made public only one day before that date. So, given the low volume of traffic that this repo experiences, it is essence very 
+The repo was made public only one day before that date. So, given the low volume of traffic that this repo experiences, it is in essence very 
 unlikely that you (or in fact anyone) was affected by this problem. Nontheless if you were you can use `minica pwchange` to change the CA 
 private key password to a proper value. 
 
