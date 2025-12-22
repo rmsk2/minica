@@ -133,14 +133,7 @@ SHOW_PROG_OUTPUT = True
 Additionally the following environment variables can be set in order to influence the behaviour of `minica`. If the variable
 `MINICA_VERB` is set to a value then the full stack trace of exceptions is propagated and printed to the command line, which
 can be useful to diagnose problems. The variable `MINICA_DIR` can be used to override the value of `CA_BASE_DIR` during 
-runtime. If you uncomment the line
-
-```
-#REPO.use_new_getters("auto", alternate_existing_secret, alternate_new_secret)
-```
-
-at the end of `minica.py` then `minica` creates the PFX passwords for all end entity certificates for you and prints them to the 
-console.
+runtime.
 
 # Using `minica` in Python code
 
