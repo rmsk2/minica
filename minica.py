@@ -12,13 +12,21 @@ import shutil
 import subprocess
 import secrets
 import base64
+from datetime import datetime, timedelta, timezone
+
+from cryptography import x509
+from cryptography.x509.oid import NameOID
+
 
 ERR_OK = 0
 ERR_NOT_OK = 100
-PROG_VERSION = "1.1.1"
+PROG_VERSION = "1.2.0"
 
 SEC_TYPE_CA = "CA"
 SEC_TYPE_P12 = "PKCS#12"
+
+HIGHLIGHT_START = "\033[1;31m"
+HIGHLIGHT_END = "\033[0m"
 
 
 # Change here to suit your needs
@@ -42,6 +50,7 @@ CDP_URL = 'http://test/ca/crl.crl'
 # Program config
 #
 CA_BASE_DIR = './CADATA/'
+EXPIRY_WARNING = timedelta(weeks=4)
 # Name of optional environment variable which specifies path to base dir if set
 CA_ENV = 'MINICA_DIR'
 SHOW_OPENSSL_OUTPUT = False
@@ -868,6 +877,68 @@ class ListCommand(Command):
         self.make_list(params.ca)
 
 
+class ExpiryCommand(Command):
+    def __init__(self):
+        super().__init__('expiry', False)
+        self.help_msg = '       expiry --ca <caname>\n'
+
+    def proc_int(self, args):
+        parser = argparse.ArgumentParser("OpenSSL CA list expiry dates", "minica expiry <options>", "List expiry dates of non expired certificates")
+        parser.add_argument("-c", "--ca", required=True, help="Name of the CA")
+        params = parser.parse_args(args[1:])
+        certs_dir = CA_HOME_DIRECTORY / params.ca / 'certs'
+
+        if not certs_dir.is_dir():
+            print(f"Not a directory: {certs_dir}")
+            return
+
+        now = datetime.now(timezone.utc)
+        use_color = sys.stdout.isatty()
+
+        for path in ExpiryCommand.iter_pem_files(certs_dir):
+            try:
+                cert = ExpiryCommand.load_certificate(path)
+            except ValueError as exc:
+                print(f"{path.name}: failed to parse ({exc})")
+                continue
+
+            expiry = cert.not_valid_after_utc
+            if expiry <= now:
+                continue
+
+            cn_txt = f"{path.name}: {ExpiryCommand.common_name(cert)}"
+            expiry_text = f"{expiry.ctime()}"
+            line = ExpiryCommand.format_line(cn_txt, expiry_text, use_color, (expiry - now) <= EXPIRY_WARNING)
+
+            print(line)
+
+    @staticmethod
+    def format_line(p1, p2, use_color, is_expired):
+        if is_expired:
+            if use_color:
+                p2 = f"{HIGHLIGHT_START}{p2}{HIGHLIGHT_END}"
+
+            p2 = f"{p2} *"
+
+        return f"{p1}  -->  {p2}"
+
+    @staticmethod
+    def load_certificate(path):
+        data = path.read_bytes()
+        return x509.load_pem_x509_certificate(data)
+
+    @staticmethod
+    def common_name(cert):
+        attributes = cert.subject.get_attributes_for_oid(NameOID.COMMON_NAME)
+        if not attributes:
+            return "<no CN>"
+        return attributes[0].value
+
+    @staticmethod
+    def iter_pem_files(path):
+        yield from sorted(path.glob("*.pem"))
+
+
 def init():
     set_ca_dir(CA_BASE_DIR)
     alt_dir = os.environ.get(CA_ENV)
@@ -885,7 +956,7 @@ def run_cli(argv):
     exit_code = 0
     help = HelpCommand()
     
-    commands = [NewCommand(), NewClientCommand(), NewServerCommand(), NewMailCommand(), MakeCRLCommand(), MakeRevokeCommand(), ListCommand(), ShowCommand(), ChangeCAPwCommand(), VersionCommand()]
+    commands = [NewCommand(), NewClientCommand(), NewServerCommand(), NewMailCommand(), MakeCRLCommand(), MakeRevokeCommand(), ListCommand(), ShowCommand(), ChangeCAPwCommand(), VersionCommand(), ExpiryCommand()]
     # help has to be the last command in the list
     commands.append(help)
     help.set_commands(commands)
