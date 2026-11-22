@@ -906,21 +906,23 @@ class ExpiryCommand(Command):
             if expiry <= now:
                 continue
 
-            cn_txt = f"{path.name}: {ExpiryCommand.common_name(cert)}"
-            expiry_text = f"{expiry.ctime()}"
-            line = ExpiryCommand.format_line(cn_txt, expiry_text, use_color, (expiry - now) <= EXPIRY_WARNING)
+            cn_txt = ExpiryCommand.common_name(cert)
+            serial_nr_txt = path.name[:len(path.name) - 4]
+            expiry_text = expiry.ctime()
+            line = ExpiryCommand.format_line(serial_nr_txt, cn_txt, expiry_text, use_color, (expiry - now) <= EXPIRY_WARNING)
 
             print(line)
 
     @staticmethod
-    def format_line(p1, p2, use_color, is_expired):
+    def format_line(serial_number, common_name, expiry_date, use_color, is_expired):
+        prefix = f"{serial_number}: {common_name}"
         if is_expired:
             if use_color:
-                p2 = f"{HIGHLIGHT_START}{p2}{HIGHLIGHT_END}"
+                expiry_date = f"{HIGHLIGHT_START}{expiry_date}{HIGHLIGHT_END}"
 
-            p2 = f"{p2} *"
+            expiry_date = f"{expiry_date} *"
 
-        return f"{p1}  -->  {p2}"
+        return f"{prefix}  -->  {expiry_date}"
 
     @staticmethod
     def load_certificate(path):

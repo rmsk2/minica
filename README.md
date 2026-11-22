@@ -28,6 +28,7 @@ The following commands are allowed:
        show --ca <caname> --serial <serial number of cert to show>
        pwchange --ca <caname>
        version The version command has no options
+       expiry --ca <caname>
        help The help command has no options
 ```
 
@@ -67,6 +68,11 @@ V	251004154647Z		04	unknown	/C=DE/O=Daheim/CN=xxxxxxxxxx
 The serial numbers used in a revocation would be `02`, `03` or `04`. Finally the `show` command offers the possibility 
 to look at a parsed version of the certificate specified by its serial number, where the serial number is determined in 
 the same way as illustrated above.
+
+Finally there is the `expiry` command which lists all non expired certificates issued by the CA specified through the option
+`-c/--ca`. The output lists the serial number, the common name and the expiry date. Certificates which are approaching their
+validity end date are followed by a `*` character. If the output is sent to a TTY (instead of a file via `>`) the validity end
+date of such certificates is also coloured in red.
 
 # Example: Generating a CA, a server and a client certificate
 
