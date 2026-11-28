@@ -6,7 +6,7 @@ One can use `minica` as a command line program or directly in Python code after 
 It is intended for issuing certificates in a home or lab setting and is not suitable for large deployments.
 Consequently in order to keep things simple the root cert is used to issue end entity certificates without 
 an intermediate CA. At the moment `minica` supports RSA, ECDSA and ML-DSA. Using the ML-DSA profile allows
-you to experiment with Post Quantum Cryptogrpahy. You will need openssl 3.5 or newer for that to work.
+you to experiment with Post Quantum Cryptography. You will need openssl 3.5 or newer for that to work.
 
 **Remark**: If the  version of `minica` you use does not have a `version` command please update to the latest version
 and read the section which can be found [here](#a-bug-in-password-processing).
