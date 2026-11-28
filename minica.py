@@ -17,10 +17,11 @@ from datetime import datetime, timedelta, timezone
 from cryptography import x509
 from cryptography.x509.oid import NameOID
 
+import profiles
 
 ERR_OK = 0
 ERR_NOT_OK = 100
-PROG_VERSION = "1.2.0"
+PROG_VERSION = "1.3.0"
 
 SEC_TYPE_CA = "CA"
 SEC_TYPE_P12 = "PKCS#12"
@@ -28,23 +29,19 @@ SEC_TYPE_P12 = "PKCS#12"
 HIGHLIGHT_START = "\033[1;31m"
 HIGHLIGHT_END = "\033[0m"
 
+PROFILE = profiles.Rsa4k()
 
 # Change here to suit your needs
 ###############################################
 #
 # certificate and CRL contents
 #
-CA_KEY_BITS = 4096
-SERVER_KEY_BITS = 3072
-CLIENT_KEY_BITS = 3072
-MAIL_KEY_BITS = 3072
 END_ENTITY_VALID_DAYS = 365
 ROOT_VALID_YEARS = 5
 ROOT_SERIAL = 1
 CRL_VALID_DAYS = 30
 DEFAULT_COUNTRY = 'DE'
 DEFAULT_OU = 'Users'
-DEFAULT_HASH = 'sha256'
 CDP_URL = 'http://test/ca/crl.crl'
 #
 # Program config
@@ -53,6 +50,7 @@ CA_BASE_DIR = './CADATA/'
 EXPIRY_WARNING = timedelta(weeks=4)
 # Name of optional environment variable which specifies path to base dir if set
 CA_ENV = 'MINICA_DIR'
+CA_PROFILE = 'MINICA_PROFILE'
 SHOW_OPENSSL_OUTPUT = False
 SHOW_PROG_OUTPUT = True
 ###############################################
@@ -109,7 +107,8 @@ class INIFile:
         ca_section.append(('RANDFILE', '$dir/private/.rand'))
         ca_section.append(('default_days', END_ENTITY_VALID_DAYS))
         ca_section.append(('default_crl_days', CRL_VALID_DAYS))
-        ca_section.append(('default_md', DEFAULT_HASH))
+        if PROFILE.root_hash != None:
+            ca_section.append(('default_md', PROFILE.root_hash))
         ca_section.append(('unique_subject', 'no'))
         ca_section.append(('preserve', 'no'))
         ca_section.append(('policy', 'policy_std'))
@@ -169,6 +168,8 @@ class CmdExecutor:
     def execute_command(self, command):
         if not isinstance(command, list):
             raise(SSLCAException("Wrong format for command arguments"))
+
+        #print(" ".join(map(lambda x: str(x), command)))
 
         out_channel = None
         
@@ -285,6 +286,16 @@ class Command:
             result = ERR_NOT_OK
 
         return result
+
+    @staticmethod
+    def check_profile(ca_dir):
+        if (CA_HOME_DIRECTORY / ca_dir / 'profile.txt').exists():
+            profile_name = (CA_HOME_DIRECTORY / ca_dir / 'profile.txt').read_text()
+            if profile_name != PROFILE.name():
+                raise SSLCAException(f"The CA was created with the profile {profile_name} and can not be used with {PROFILE.name()}")
+        else:
+            if PROFILE.name() != profiles.DEFAULT_PROFILE_NAME:
+                raise SSLCAException(f"The CA was created with the profile {profiles.DEFAULT_PROFILE_NAME} and can not be used with {PROFILE.name()}")
     
     @property
     def help_msg(self):
@@ -354,7 +365,8 @@ class NewCommand(Command):
         os.mkdir(CA_HOME_DIRECTORY / dir_name / 'certs', 0o700)
         os.mkdir(CA_HOME_DIRECTORY / dir_name / 'crls', 0o700)
         os.mkdir(CA_HOME_DIRECTORY / dir_name / 'temp', 0o700)
-        
+
+        (CA_HOME_DIRECTORY / dir_name / 'profile.txt').write_text(PROFILE.name())
         (CA_HOME_DIRECTORY / dir_name / 'private' / 'serial.txt').write_text(self.__gen_serial(ROOT_SERIAL))
         # The CRL number is in hex
         (CA_HOME_DIRECTORY / dir_name / 'crls' / 'crlnumber.txt').write_text('1000')
@@ -372,6 +384,9 @@ class NewCommand(Command):
         ini.add_section(('ca_extensions', ca_ext_section))
         
         req_section = [('prompt', 'no'), ('distinguished_name', 'ca_dn')]
+        if PROFILE.root_hash != None:
+            req_section.append(('default_md', PROFILE.root_hash))
+
         ini.add_section(('req', req_section))
         
         dn_section = [('C', DEFAULT_COUNTRY), ('O', org_name), ('OU', 'CA'),('CN', dir_name)]
@@ -382,6 +397,7 @@ class NewCommand(Command):
     def __make_root(self, dir_name, rootcert_filename):
         exc = CmdExecutor()
         password = self.get_new_secret_func(SEC_TYPE_CA)
+        key_gen_params = PROFILE.key_gen_factory(True)
         
         self.report('Generating CA key pair ....')
 
@@ -389,7 +405,7 @@ class NewCommand(Command):
         ca_cert_file = CA_HOME_DIRECTORY / dir_name / 'private' / 'CAcert.pem'
         cfg_file = CA_HOME_DIRECTORY / dir_name / 'private' / 'newca.cnf'
 
-        cmd = ["openssl", "genrsa", "-out", ca_key_file, "-passout", f"pass:{password}", "-aes256", "-f4", str(CA_KEY_BITS)]
+        cmd = key_gen_params.get_gen_command(ca_key_file, password)
         exc.exception_str = 'Unable to generate private CA Key'
         exc.execute_command(cmd)
         
@@ -460,7 +476,6 @@ class OpenSSLCertIssuer:
         self.write_pem = True
         self.split_pem = False
         self.common_names = []
-        self.key_bits = SERVER_KEY_BITS
         self.org_name = ""
         self.extensions_section = ""
         self.include_cdp = False
@@ -489,6 +504,8 @@ class OpenSSLCertIssuer:
         cert_file = CA_HOME_DIRECTORY / self.ca_name / 'temp' / 'newcert.pem'
         
         cleaner = FileCleaner([cert_cfg_file, key_file, p10_request_file, cert_file])
+
+        key_gen_params = PROFILE.key_gen_factory(False)
         
         try:
             self.org_name = INIFile.read_key(ca_cfg_file, 'ca_dn', 'O')
@@ -503,7 +520,7 @@ class OpenSSLCertIssuer:
             
             self.__report('Generating key pair ....')
 
-            cmd = ["openssl", "genrsa", "-out", key_file, "-f4", str(self.key_bits)]
+            cmd = key_gen_params.get_gen_command(key_file)
             exc.exception_str = 'Generating private-key failed'
             exc.execute_command(cmd)
             
@@ -511,6 +528,9 @@ class OpenSSLCertIssuer:
             self.__report(f"Issuing certificate for '{self.common_names[0]}' ...")
 
             cmd = ["openssl", "req", "-new", "-out", p10_request_file, "-key", key_file, "-config", cert_cfg_file]
+            if PROFILE.ee_hash != None:
+                cmd.append(f"-{PROFILE.ee_hash}")
+            
             exc.exception_str = 'Creating CSR failed failed'
             exc.execute_command(cmd)
             
@@ -560,9 +580,13 @@ class NewServerCommand(Command):
     def __make_config(self, ini, issuer):
         issuer.extensions_section = 'server_extensions'
 
+        key_usages = PROFILE.get_server_key_usages()
+        if key_usages is None:
+            raise SSLCAException("Server certificates are not supported by the algorithm family")
+
         server_ext_section = []
         issuer.add_common_extensions(server_ext_section)
-        server_ext_section.append(('keyUsage', 'critical,digitalSignature, keyEncipherment, dataEncipherment'))
+        server_ext_section.append(('keyUsage', f'critical,{key_usages}'))
         server_ext_section.append(('extendedKeyUsage', 'serverAuth'))
         server_ext_section.append(('subjectAltName', '@alt_names'))
         ini.add_section((issuer.extensions_section, server_ext_section))            
@@ -584,9 +608,9 @@ class NewServerCommand(Command):
         return ini        
 
     def make_server_cert(self, ca_name, common_names, key_file_out, pfx_file, cdp, split_pem, legacy = False):
+        Command.check_profile(ca_name)
         issuer = OpenSSLCertIssuer(ca_name, self, self.report)
         issuer.common_names = common_names
-        issuer.key_bits = SERVER_KEY_BITS
         issuer.include_cdp = cdp
         issuer.use_legacy_algorithms = legacy
         issuer.split_pem = split_pem
@@ -615,9 +639,13 @@ class NewClientCommand(Command):
     def __make_config(self, ini, issuer):
         issuer.extensions_section = 'client_extensions'
 
+        key_usages = PROFILE.get_client_key_usages()
+        if key_usages is None:
+            raise SSLCAException("Client certificates are not supported by the algorithm family")
+
         client_ext_section = []
         issuer.add_common_extensions(client_ext_section)
-        client_ext_section.append(('keyUsage', 'critical,digitalSignature'))
+        client_ext_section.append(('keyUsage', f'critical,{key_usages}'))
         client_ext_section.append(('extendedKeyUsage', 'clientAuth'))
         ini.add_section((issuer.extensions_section, client_ext_section))
         
@@ -630,8 +658,8 @@ class NewClientCommand(Command):
         return ini 
 
     def make_client_cert(self, ca_name, common_name, p12_file_name, cdp, legacy = False):
+        Command.check_profile(ca_name)
         issuer = OpenSSLCertIssuer(ca_name, self, self.report)
-        issuer.key_bits = CLIENT_KEY_BITS
         issuer.common_names = [common_name]
         issuer.write_pem = False
         issuer.include_cdp = cdp
@@ -655,26 +683,33 @@ class ChangeCAPwCommand(Command):
         return parser.parse_args(args[1:])
 
     def make_pw_change(self, ca_name):
+        Command.check_profile(ca_name)
         exc = CmdExecutor()
         ca_pri_key_file = CA_HOME_DIRECTORY / ca_name / 'private' / 'CAkey.pem'
-        temp_file = CA_HOME_DIRECTORY / ca_name / 'temp' / 'CAkey_plain.pem'
-        
+        temp_file = CA_HOME_DIRECTORY / ca_name / 'temp' / 'CAkey_new.pem'
+
         cleaner = FileCleaner([temp_file])
 
         try:
             self.report("Enter current password")
             old_password = self.get_secret_func(SEC_TYPE_CA)
 
-            cmd = ["openssl", "rsa", "-in", ca_pri_key_file, "-passin", f"pass:{old_password}", "-out", temp_file]
+            # Check the current password before asking for a new one
+            cmd = ["openssl", "pkey", "-in", ca_pri_key_file, "-passin", f"pass:{old_password}", "-noout"]
             exc.exception_str = 'Decrypting CA private key failed'
             exc.execute_command(cmd)
-            
+
             self.report("Enter new password")
             new_password = self.get_new_secret_func(SEC_TYPE_CA)
 
-            cmd = ["openssl", "rsa", "-in", temp_file, "-passout", f"pass:{new_password}", "-aes256", "-out", ca_pri_key_file]
+            # Re-encrypt in one step so that the plaintext key is never written to disk.
+            # pkey works for all key types (RSA, EC, ML-DSA, ...)
+            cmd = ["openssl", "pkey", "-in", ca_pri_key_file, "-passin", f"pass:{old_password}", "-aes256", "-passout", f"pass:{new_password}", "-out", temp_file]
             exc.exception_str = 'Encrypting CA private key failed'
             exc.execute_command(cmd)
+
+            # Atomically replace the old key so that a failure can not leave a corrupted key behind
+            os.replace(temp_file, ca_pri_key_file)
 
             self.report("Done!")
         finally:
@@ -707,12 +742,16 @@ class NewMailCommand(Command):
         issuer.add_common_extensions(mail_ext_section)
         
         if issuer.cert_type == 'encauth':
-            mail_ext_section.append(('keyUsage', 'critical,digitalSignature,dataEncipherment,keyEncipherment'))            
+            key_usages = PROFILE.get_mail_encauth_key_usages()
         elif issuer.cert_type == 'enc':
-            mail_ext_section.append(('keyUsage', 'critical,dataEncipherment,keyEncipherment'))
+            key_usages = PROFILE.get_mail_enc_key_usages()
         else:
-            mail_ext_section.append(('keyUsage', 'critical,digitalSignature'))            
-                
+            key_usages = PROFILE.get_mail_auth_key_usages()
+
+        if key_usages is None:
+            raise SSLCAException(f"Mail certificates of type {issuer.cert_type} are not supported by the algorithm family")
+
+        mail_ext_section.append(('keyUsage', f'critical,{key_usages}'))
         mail_ext_section.append(('subjectAltName',f'email:{issuer.mailaddress}'))
         mail_ext_section.append(('extendedKeyUsage', 'emailProtection'))
 
@@ -728,10 +767,10 @@ class NewMailCommand(Command):
         return ini
 
     def make_mail_cert(self, ca_name, common_name, mailaddress, cert_type, p12_file_name, cdp, legacy = False):
+        Command.check_profile(ca_name)
         issuer = OpenSSLCertIssuer(ca_name, self, self.report)
         issuer.common_names = [common_name]
         issuer.write_pem = False
-        issuer.key_bits = MAIL_KEY_BITS
         issuer.mailaddress = mailaddress
         issuer.cert_type = cert_type
         issuer.org_unit = DEFAULT_OU
@@ -757,6 +796,7 @@ class MakeCRLCommand(Command):
         return parser.parse_args(args[1:])
     
     def make_crl(self, ca_name, out_file):
+        Command.check_profile(ca_name)
         exc = CmdExecutor()
         ca_cfg_file = CA_HOME_DIRECTORY / ca_name / 'temp' / 'ca.cnf'
         
@@ -800,6 +840,7 @@ class MakeRevokeCommand(Command):
         return parser.parse_args(args[1:])
     
     def make_revoke(self, ca_name, certfile):
+        Command.check_profile(ca_name)
         exc = CmdExecutor()
         ca_config_file = CA_HOME_DIRECTORY / ca_name / 'temp' / 'ca.cnf'
         created_files = [ca_config_file]
@@ -840,6 +881,7 @@ class ShowCommand(Command):
         return parser.parse_args(args[1:])
 
     def make_show(self, ca_name, certfile):
+        Command.check_profile(ca_name)
         exc = CmdExecutor(True)
         cert_file_to_show = CA_HOME_DIRECTORY / ca_name / 'certs' / f"{certfile}.pem"
 
@@ -864,6 +906,7 @@ class ListCommand(Command):
         return parser.parse_args(args[1:])
 
     def make_list(self, ca_name):
+        Command.check_profile(ca_name)
         ca_index_file = CA_HOME_DIRECTORY / ca_name / 'private' / 'index.txt'
         
         with open(ca_index_file, "r") as f:
@@ -886,6 +929,7 @@ class ExpiryCommand(Command):
         parser = argparse.ArgumentParser("OpenSSL CA list expiry dates", "minica expiry <options>", "List expiry dates of non expired certificates")
         parser.add_argument("-c", "--ca", required=True, help="Name of the CA")
         params = parser.parse_args(args[1:])
+        Command.check_profile(params.ca)
         certs_dir = CA_HOME_DIRECTORY / params.ca / 'certs'
 
         if not certs_dir.is_dir():
@@ -942,11 +986,21 @@ class ExpiryCommand(Command):
 
 
 def init():
+    global PROFILE
     set_ca_dir(CA_BASE_DIR)
     alt_dir = os.environ.get(CA_ENV)
 
     if alt_dir != None:
         set_ca_dir(alt_dir)
+
+    profile_name = os.environ.get(CA_PROFILE)
+    if profile_name is not None:
+        p = profiles.get_registered_profile(profile_name)
+
+        if p is not None:
+            PROFILE = p
+        else:
+            raise SSLCAException(f'Unknown profile "{profile_name}" requested')
 
 
 def set_ca_dir(new_dir):
