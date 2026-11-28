@@ -986,7 +986,6 @@ class ExpiryCommand(Command):
 
 
 def init():
-    global PROFILE
     set_ca_dir(CA_BASE_DIR)
     alt_dir = os.environ.get(CA_ENV)
 
@@ -995,12 +994,17 @@ def init():
 
     profile_name = os.environ.get(CA_PROFILE)
     if profile_name is not None:
-        p = profiles.get_registered_profile(profile_name)
+        set_profile(profile_name)
 
-        if p is not None:
-            PROFILE = p
-        else:
-            raise SSLCAException(f'Unknown profile "{profile_name}" requested')
+
+def set_profile(profile_name):
+    global PROFILE
+    p = profiles.get_registered_profile(profile_name)
+
+    if p is not None:
+        PROFILE = p
+    else:
+        raise SSLCAException(f'Unknown profile "{profile_name}" requested')
 
 
 def set_ca_dir(new_dir):

@@ -31,6 +31,7 @@ def divider():
 try:
     minica.REPO.use_new_getters("auto-ca-cache", existing_secret, new_secret)
     minica.set_ca_dir("./")
+    minica.set_profile('ML-DSA-87-65')
     minica.CDP_URL = 'http://crl.test.com/test-ca.crl'
     use_legacy = False
 

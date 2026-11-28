@@ -45,16 +45,19 @@ class Profile:
         return "digitalSignature"
 
     def get_mail_auth_key_usages(self):
-            return "digitalSignature"
+        return "digitalSignature"
 
     def get_mail_enc_key_usages(self):
-            return "keyEncipherment"
+        return "keyEncipherment"
 
     def get_mail_encauth_key_usages(self):
-            return f"{self.get_mail_auth_key_usages()},{self.get_mail_enc_key_usages()}"
+        return f"{self.get_mail_auth_key_usages()},{self.get_mail_enc_key_usages()}"
 
-    @property
-    def name(self):
+    def key_gen_factory(self, root_flag):
+        pass
+
+    @staticmethod
+    def name():
         return "Default"
 
 
