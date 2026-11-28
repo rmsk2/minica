@@ -124,8 +124,10 @@ CDP_URL = 'http://test/ca/crl.crl'
 # Program config
 #
 CA_BASE_DIR = './CADATA/'
+EXPIRY_WARNING = timedelta(weeks=4)
 # Name of optional environment variable which specifies path to base dir if set
 CA_ENV = 'MINICA_DIR'
+CA_PROFILE = 'MINICA_PROFILE'
 SHOW_OPENSSL_OUTPUT = False
 SHOW_PROG_OUTPUT = True
 ###############################################
