@@ -46,7 +46,7 @@ where a Certificate Revocation List of the CA can be found (see below on how to 
 If the `--legacy` option is present legacy algorithms (Triple-DES and RC2-40) are used for encryption of private keys
 and certificates in the generated PFX file.
 
-When a server certificate is created the certificate and its corresponding private RSA-key will not only be
+When a server certificate is created the certificate and its corresponding private key will not only be
 returned in PKCS#12 or PFX format but also in PEM format. When the option `--split` is present, then separate
 PEM files are created for the certificate and the key. The names of both files are derived from the value of the `--pem`
 option. If `--split` is not given private key and certificate are appended to each other and stored in the same file.
@@ -84,7 +84,7 @@ directory into which `minica` was cloned. As a first step we would issue the fol
 python3 minica.py new --ca "Private TLS CA" --org "At home" --rootcert private_root.crt
 ```
 
-which creates the CA subdirectory `Private TLS CA` in the `CADATA` folder, generates a 4096 bit RSA key pair and stores the
+which creates the CA subdirectory `Private TLS CA` in the `CADATA` folder, generates a key pair and stores the
 newly created root certificate in DER format in the file `private_root.crt`. The certificate is valid for five years.
 Let's further assume we want to create a TLS server certificate for the machine `testerver.athome.com` which is also known as 
 `testserver`. For that we would use the command
@@ -93,7 +93,7 @@ Let's further assume we want to create a TLS server certificate for the machine 
 python3 minica.py srvcrt --ca "Private TLS CA" --cn testserver.athome.com testserver --pem testserver --split --pfx testserver.pfx
 ```
 
-This creates a new 3072 bit RSA key pair as well as the files `testserver_key.pem`, `testserver_crt.pem` and `testserver.pfx`. The 
+This creates a new key pair as well as the files `testserver_key.pem`, `testserver_crt.pem` and `testserver.pfx`. The 
 PEM  files or alternatively the PFX file can be used to configure your webserver. The new server certificate has a validity period of 
 one year and two SANs. Finally we could create a TLS client certificate for mTLS. This can be achieved via the command
 
