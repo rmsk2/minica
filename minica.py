@@ -13,6 +13,7 @@ import subprocess
 import secrets
 import base64
 from datetime import datetime, timedelta, timezone
+from urllib.parse import urlparse
 
 from cryptography import x509
 from cryptography.x509.oid import NameOID
@@ -29,7 +30,7 @@ SEC_TYPE_P12 = "PKCS#12"
 HIGHLIGHT_START = "\033[1;31m"
 HIGHLIGHT_END = "\033[0m"
 
-PROFILE = profiles.Rsa4k()
+PROFILE = profiles.get_registered_profile(profiles.DEFAULT_PROFILE_NAME)
 
 # Change here to suit your needs
 ###############################################
@@ -47,10 +48,14 @@ CDP_URL = 'http://test/ca/crl.crl'
 # Program config
 #
 CA_BASE_DIR = './CADATA/'
+# Use this timedelta to check for certs which are soon to expire
 EXPIRY_WARNING = timedelta(weeks=4)
 # Name of optional environment variable which specifies path to base dir if set
 CA_ENV = 'MINICA_DIR'
+# Name of optional environment variable which can be used to set the profile
 CA_PROFILE = 'MINICA_PROFILE'
+# Name of optional environment variable which can be used to set the CDP_URL
+CA_CDP_ENV = 'MINICA_CDP'
 SHOW_OPENSSL_OUTPUT = False
 SHOW_PROG_OUTPUT = True
 ###############################################
@@ -290,12 +295,12 @@ class Command:
     @staticmethod
     def check_profile(ca_dir):
         if (CA_HOME_DIRECTORY / ca_dir / 'profile.txt').exists():
-            profile_name = (CA_HOME_DIRECTORY / ca_dir / 'profile.txt').read_text()
-            if profile_name != PROFILE.name():
-                raise SSLCAException(f"The CA was created with the profile {profile_name} and can not be used with {PROFILE.name()}")
+            profile_name = (CA_HOME_DIRECTORY / ca_dir / 'profile.txt').read_text().strip()
+            if profile_name != PROFILE.name:
+                raise SSLCAException(f"The CA was created with the profile {profile_name} and can not be used with {PROFILE.name}")
         else:
-            if PROFILE.name() != profiles.DEFAULT_PROFILE_NAME:
-                raise SSLCAException(f"The CA was created with the profile {profiles.DEFAULT_PROFILE_NAME} and can not be used with {PROFILE.name()}")
+            if PROFILE.name != profiles.DEFAULT_PROFILE_NAME:
+                raise SSLCAException(f"The CA was created with the profile {profiles.DEFAULT_PROFILE_NAME} and can not be used with {PROFILE.name}")
     
     @property
     def help_msg(self):
@@ -338,6 +343,18 @@ class VersionCommand(Command):
         return ERR_OK
 
 
+class ProfilesCommand(Command):
+    def __init__(self, print_messages = SHOW_PROG_OUTPUT):
+        super().__init__('profiles', print_messages)
+        self.help_msg = '       profiles The profiles command has no options\n'
+    
+    def process(self, args):
+        for i in profiles.get_all_profiles():
+            self.report(i)
+        
+        return ERR_OK
+
+
 class NewCommand(Command):
     def __init__(self, print_messages = SHOW_PROG_OUTPUT):
         super().__init__('new', print_messages)
@@ -366,7 +383,7 @@ class NewCommand(Command):
         os.mkdir(CA_HOME_DIRECTORY / dir_name / 'crls', 0o700)
         os.mkdir(CA_HOME_DIRECTORY / dir_name / 'temp', 0o700)
 
-        (CA_HOME_DIRECTORY / dir_name / 'profile.txt').write_text(PROFILE.name())
+        (CA_HOME_DIRECTORY / dir_name / 'profile.txt').write_text(PROFILE.name)
         (CA_HOME_DIRECTORY / dir_name / 'private' / 'serial.txt').write_text(self.__gen_serial(ROOT_SERIAL))
         # The CRL number is in hex
         (CA_HOME_DIRECTORY / dir_name / 'crls' / 'crlnumber.txt').write_text('1000')
@@ -995,6 +1012,10 @@ def init():
     profile_name = os.environ.get(CA_PROFILE)
     if profile_name is not None:
         set_profile(profile_name)
+    
+    cdp_url = os.environ.get(CA_CDP_ENV)
+    if cdp_url is not None:
+        set_cdp_url(cdp_url)
 
 
 def set_profile(profile_name):
@@ -1012,11 +1033,24 @@ def set_ca_dir(new_dir):
     CA_HOME_DIRECTORY = pathlib.Path(new_dir)
 
 
+def set_cdp_url(cdp_url):
+    global CDP_URL
+    if cdp_url == "":
+        raise SSLCAException("Empty CDP URL detected")
+
+    parsed = urlparse(cdp_url)
+    if parsed.scheme not in ("http", "ldap") or not parsed.netloc:
+        raise SSLCAException(f"Invalid CDP URL: {cdp_url}")
+    if "," in cdp_url:
+        raise SSLCAException("CDP URL must not contain a comma")
+    CDP_URL = cdp_url
+
+
 def run_cli(argv):
     exit_code = 0
     help = HelpCommand()
     
-    commands = [NewCommand(), NewClientCommand(), NewServerCommand(), NewMailCommand(), MakeCRLCommand(), MakeRevokeCommand(), ListCommand(), ShowCommand(), ChangeCAPwCommand(), VersionCommand(), ExpiryCommand()]
+    commands = [NewCommand(), NewClientCommand(), NewServerCommand(), NewMailCommand(), MakeCRLCommand(), MakeRevokeCommand(), ListCommand(), ShowCommand(), ChangeCAPwCommand(), VersionCommand(), ExpiryCommand(), ProfilesCommand()]
     # help has to be the last command in the list
     commands.append(help)
     help.set_commands(commands)
@@ -1032,8 +1066,14 @@ def run_cli(argv):
     
     sys.exit(exit_code)
 
-init()
-
 if __name__ == '__main__':
+    try:
+        init()
+    except Exception as e:
+        Command.print_exception(e)
+        sys.exit(42)
+
     REPO.current = "auto"
     run_cli(sys.argv)
+else:
+    init()

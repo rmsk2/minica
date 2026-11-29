@@ -1,4 +1,7 @@
 DEFAULT_PROFILE_NAME = "RSA4K-RSA3K"
+ECDSA_PROFILE = "P384-P256"
+MLDSA_PROFILE = "ML-DSA-87-65"
+
 
 class GenPKeyParams:
     def __init__(self, algorithm, pkeyopts=()):
@@ -16,11 +19,14 @@ class GenPKeyParams:
 
 
 class Profile:
-    def __init__(self):
+    def __init__(self, name):
         self._root_key_spec = None
         self._ee_key_spec = None
+        # This hash is used to sign end entity certificates, CRLs and the root's certificate with the private key of the root
         self._root_hash = None
+        # This hash is used to self sign the CSRs with the private keys of end entity certificates
         self._ee_hash = None
+        self._name = name
 
     @property
     def root_key_spec(self):
@@ -54,20 +60,20 @@ class Profile:
         return f"{self.get_mail_auth_key_usages()},{self.get_mail_enc_key_usages()}"
 
     def key_gen_factory(self, root_flag):
-        pass
+        raise NotImplementedError
 
-    @staticmethod
-    def name():
-        return "Default"
+    @property
+    def name(self):
+        return self._name
 
 
-class Rsa4k(Profile):
-    def __init__(self):
-        super().__init__()
-        self._root_key_spec = 4096
-        self._ee_key_spec = 3072
-        self._root_hash = "sha384"
-        self._ee_hash = "sha256"
+class RsaBase(Profile):
+    def __init__(self, name, root_key_size, ee_key_size, root_hash, ee_hash):
+        super().__init__(name)
+        self._root_key_spec = root_key_size
+        self._ee_key_spec = ee_key_size
+        self._root_hash = root_hash
+        self._ee_hash = ee_hash
 
     def get_server_key_usages(self):
         return "digitalSignature,keyEncipherment"
@@ -78,18 +84,14 @@ class Rsa4k(Profile):
         else:
             return GenPKeyParams('RSA', [f"rsa_keygen_bits:{self.ee_key_spec}", "rsa_keygen_pubexp:65537"])
 
-    @staticmethod
-    def name():
-        return DEFAULT_PROFILE_NAME
 
-
-class Ecdsa_384_256(Profile):
-    def __init__(self):
-        super().__init__()
-        self._root_key_spec = "secp384r1"
-        self._ee_key_spec = "prime256v1"
-        self._root_hash = "sha384"
-        self._ee_hash = "sha256"
+class EcdsaBase(Profile):
+    def __init__(self, name, root_curve, ee_curve, root_hash, ee_hash):
+        super().__init__(name)
+        self._root_key_spec = root_curve
+        self._ee_key_spec = ee_curve
+        self._root_hash = root_hash
+        self._ee_hash = ee_hash
 
     def key_gen_factory(self, root_flag):
         if root_flag:
@@ -99,17 +101,13 @@ class Ecdsa_384_256(Profile):
 
     def get_mail_enc_key_usages(self):
         return "keyAgreement"
-        
-    @staticmethod
-    def name():
-        return "P384-P256"
 
 
-class MlDsa_87_65(Profile):
-    def __init__(self):
-        super().__init__()
-        self._root_key_spec = "ML-DSA-87"
-        self._ee_key_spec = "ML-DSA-65"
+class MlDsaBase(Profile):
+    def __init__(self, name, root_parms, ee_parms):
+        super().__init__(name)
+        self._root_key_spec = root_parms
+        self._ee_key_spec = ee_parms
         self._root_hash = None
         self._ee_hash = None
 
@@ -125,17 +123,27 @@ class MlDsa_87_65(Profile):
     def get_mail_encauth_key_usages(self):
         return None
 
-    @staticmethod
-    def name():
-        return "ML-DSA-87-65"
+
+ALL_PROFILES = {}
+
+def register_profile(profile):
+    if profile.name in ALL_PROFILES:
+        raise ValueError(f"Duplicate profile name {profile.name}")
+
+    ALL_PROFILES[profile.name] = profile
+
+
+register_profile(RsaBase(DEFAULT_PROFILE_NAME, 4096, 3072, "sha256", "sha256"))
+register_profile(EcdsaBase(ECDSA_PROFILE, "secp384r1", "prime256v1", "sha384", "sha256"))
+register_profile(MlDsaBase(MLDSA_PROFILE, "ML-DSA-87", "ML-DSA-65"))
 
 
 def get_registered_profile(name):
-    if name == Rsa4k.name():
-        return Rsa4k()
-    elif name == Ecdsa_384_256.name():
-        return Ecdsa_384_256()
-    elif name == MlDsa_87_65.name():
-        return MlDsa_87_65()
+    if name in ALL_PROFILES.keys():
+        return ALL_PROFILES[name]
     else:
         return None
+
+
+def get_all_profiles():
+    return ALL_PROFILES.keys()

@@ -8,9 +8,6 @@ Consequently in order to keep things simple the root cert is used to issue end e
 an intermediate CA. At the moment `minica` supports RSA, ECDSA and ML-DSA. Using the ML-DSA profile allows
 you to experiment with Post Quantum Cryptography. You will need openssl 3.5 or newer for that to work.
 
-**Remark**: If the  version of `minica` you use does not have a `version` command please update to the latest version
-and read the section which can be found [here](#a-bug-in-password-processing).
-
 # The command line interface
 
 `minica` implements several commands which in turn require certain options. Here a summary of all the commands and
@@ -30,6 +27,7 @@ The following commands are allowed:
        pwchange --ca <caname>
        version The version command has no options
        expiry --ca <caname>
+       profiles The profiles command has no options
        help The help command has no options
 ```
 
@@ -125,10 +123,14 @@ CDP_URL = 'http://test/ca/crl.crl'
 # Program config
 #
 CA_BASE_DIR = './CADATA/'
+# Use this timedelta to check for certs which are soon to expire
 EXPIRY_WARNING = timedelta(weeks=4)
 # Name of optional environment variable which specifies path to base dir if set
 CA_ENV = 'MINICA_DIR'
+# Name of optional environment variable which can be used to set the profile
 CA_PROFILE = 'MINICA_PROFILE'
+# Name of optional environment variable which can be used to set the CDP_URL
+CA_CDP_ENV = 'MINICA_CDP'
 SHOW_OPENSSL_OUTPUT = False
 SHOW_PROG_OUTPUT = True
 ###############################################
@@ -140,14 +142,18 @@ Additionally the following environment variables can be set in order to influenc
 |-|-|
 |`MINICA_VERB`| If the variable is set to a value then the full stack trace of exceptions is propagated and printed to the command line, which can be useful to diagnose problems |
 |`MINICA_DIR`| The variable  can be used to override the value of `CA_BASE_DIR` during runtime |
-|`MINICA_POFILE`| Controls the algorithm suite `minica` is using. Allowed values are `RSA4K-RSA3K`, `P384-P256` (ECDSA based on NIST curves) and `ML-DSA-87-65` (PQC algorithm from FIPS 204). If not set `RSA4K-RSA3K` is implied|
+|`MINICA_PROFILE`| Controls the algorithm suite `minica` is using. Allowed values are `RSA4K-RSA3K`, `P384-P256` (ECDSA based on NIST curves) and `ML-DSA-87-65` (PQC algorithm from FIPS 204). If not set `RSA4K-RSA3K` is implied|
+|`MINICA_CDP`| Set the CDP URL to use for end entity certificates if `--cdp` is used |
 
 # Profiles
 
 The differences between the supported algorithm suites are embodied by so called profiles. All currently available profiles can be found in the file
-`profiles.py`. A new profile has to be derived from the `Profile` class. You will then have to at least override the `key_gen_factory()` and `name()` methods
-and register your profile in the function `get_registered_profile()`. If you want to change the key lengths or curve parameters you should implement a new
-profile.
+`profiles.py`. The list of supported profiles can also be retrieved via the `profiles` command. It is easy to register new profiles with differing
+key sizes, curves or parameters for the three algorithm families which are supported "out of the box", i.e. RSA, ECDSA and ML-DSA. Look at the
+`register_profile()` calls in `profiles.py` in order understand how this can be achieved.
+
+For a new algorithm family a new profile has to be derived from the `Profile` class. You will then have to at least override the `key_gen_factory()` methods
+and you have to check what options to feed into `GenPKeyParams`.
 
 Due to nature of the algorithms on which the profile `ML-DSA-87-65` is based no en-/decryption operations can be performed using the corresponding keys. This in
 turn means that no S/MIME certificates can be issued with a key usage which would allow en-/decryption when using this profile.
@@ -174,6 +180,11 @@ also overrides a value deduced from a potentially set `MINICA_DIR` environment v
 
 The function `minica.set_profile()` can be used to override the currently used value for the algorithm profile. Calling this function
 also overrides a value deduced from a potentially set `MINICA_PROFILE` environment variable.
+
+## Manually setting the CDP URL
+
+The function `minica.set_cdp_url()` can be used to override the currently used value for the CDP URL in end entity certificates.
+Calling this function also overrides a value deduced from a potentially set `MINICA_CDP` environment variable.
 
 ## Automating password entry
 
@@ -221,27 +232,3 @@ minica.REPO.use_new_getters("auto-ca-cache", existing_secret, new_secret)
 The `existing_secret()` function does not distinguish between `SEC_TYPE_CA` and `SEC_TYPE_P12` passwords as `minica` never needs to call the 
 secret retrieval function for existing PKCS#12 passwords when issuing a certificate. Have a look at `sample.py` for a script which generates
 a new CA, issues three TLS certificates using this CA, revokes one of the certs and creates a CRL.
-
-# A bug in password processing
-
-All published revisions beginning with commit [4389afa](https://github.com/rmsk2/minica/commit/4389afabbf7a307b7d027ebfe10dbbb25fb8813a) 
-and before commit [add4d86](https://github.com/rmsk2/minica/commit/add4d866446674f0aad28cd522888bd10aedc827) 
-suffered from a bug which caused all passwords to be set to the string `None`. Commit add4d86 fixed the bug and was created on 05 october 2024. 
-The repo was made public only one day before that date. So, given the low volume of traffic that this repo experiences, it is in essence very 
-unlikely that you (or in fact anyone) was affected by this problem. Nontheless if you were you can use `minica pwchange` to change the CA 
-private key password to a proper value. 
-
-You additionally can use the command `openssl pkcs12 -in cert.pfx > cert.pem` follwowed by 
-`openssl pkcs12 -in cert.pem -inkey cert.pem -out cert_new.pfx -export` to reencrypt affected PKCS#12 key stores. On the other hand 
-if you tried to import such a PFX-file into a browser or other software the problem became apparent as the password which
-was assumed to be correct would not work.
-
-The problem was difficult to spot, because the bug only changed the expected behaviour of `minica` when one knowningly entered a wrong 
-password. 
-
-This bug was caused by missing `return` statements in `Command.get_new_secret_func()` and `Command.get_secret_func()`. These
-functions were introduced in commit [6695e31](https://github.com/rmsk2/minica/commit/6695e31044862a7acba72233101215b2f5d282f7) 
-and last modified in commit [dba1217](https://github.com/rmsk2/minica/commit/dba1217015a7d27f88e812b1d23148ca8402839d) when
-the repo was still private. As a consequence calling functions, which expected a return value (i.e. here a password), simply got the value 
-`None` which was converted to the string `"None"` in string interpolations. 
-
