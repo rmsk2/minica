@@ -51,7 +51,7 @@ option. If `--split` is not given private key and certificate are appended to ea
 
 Certificates which are intended for S/MIME can be issued via the `mailcrt` command. The `--type` option can be used to define
 whether the new certificate can be utilized to only sign (type `auth`) or encrypt mails (type `enc` ) or for both
-purposes (type `encauth`).
+purposes (type `encauth`). `enc` and  `encauth` S/MIME certificates can not be created when using the ML-DSA profile.
 
 The `crl` command offers the possibility to create a new CRL for the CA. A CRL lists all the certificates which have been
 revoked via the `revoke` command. During a revocation the certificate serial number of the certificate which is to be
