@@ -13,9 +13,9 @@ def new_secret(type):
         CA_PW = minica.SecretGetterRepo.type_new_secret(type)
         return CA_PW
     else:
-        raw = secrets.token_bytes(12)
+        raw = secrets.token_bytes(minica.PKCS12_PW_BYTES)
         pw_b = base64.b64encode(raw, b"!$")
-        pw = pw_b.decode('ascii')
+        pw = pw_b.decode('ascii').rstrip("=")
         print(f"PFX password: {pw}")
         return pw
 
