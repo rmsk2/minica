@@ -22,7 +22,7 @@ import profiles
 
 ERR_OK = 0
 ERR_NOT_OK = 100
-PROG_VERSION = "1.3.0"
+PROG_VERSION = "1.3.1"
 
 SEC_TYPE_CA = "CA"
 SEC_TYPE_P12 = "PKCS#12"
