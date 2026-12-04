@@ -147,7 +147,7 @@ Additionally the following environment variables can be set in order to influenc
 |-|-|
 |`MINICA_VERB`| If the variable is set to a value then the full stack trace of exceptions is propagated and printed to the command line, which can be useful to diagnose problems |
 |`MINICA_DIR`| The variable  can be used to override the value of `CA_BASE_DIR` during runtime |
-|`MINICA_PROFILE`| Controls the algorithm suite `minica` is using. Allowed values are `RSA4K-RSA3K`, `P384-P256` (ECDSA based on NIST curves) and `ML-DSA-87-65` (PQC algorithm from FIPS 204). If not set `RSA4K-RSA3K` is implied|
+|`MINICA_PROFILE`| Controls the algorithm suite `minica` is using. Allowed values are `RSA4K-RSA3K`, `P384-P256`, `P521-P384` (ECDSA based on NIST curves) and `ML-DSA-87-65` (PQC algorithm from FIPS 204). If not set `RSA4K-RSA3K` is implied|
 |`MINICA_CDP`| Set the CDP URL to use for end entity certificates if `--cdp` is used |
 
 # Profiles
