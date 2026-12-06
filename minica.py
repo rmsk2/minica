@@ -54,8 +54,6 @@ CA_BASE_DIR = './CADATA/'
 EXPIRY_WARNING = timedelta(weeks=4)
 # Name of optional environment variable which specifies path to base dir if set
 CA_ENV = 'MINICA_DIR'
-# Name of optional environment variable which can be used to set the profile
-CA_PROFILE = 'MINICA_PROFILE'
 # Name of optional environment variable which can be used to set the CDP_URL
 CA_CDP_ENV = 'MINICA_CDP'
 SHOW_OPENSSL_OUTPUT = False
