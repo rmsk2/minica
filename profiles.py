@@ -2,6 +2,7 @@ DEFAULT_PROFILE_NAME = "RSA4K-RSA3K"
 ECDSA_PROFILE = "P384-P256"
 ECDSA_PROFILE_HI = "P521-P384"
 MLDSA_PROFILE = "ML-DSA-87-65"
+MLDSA_PROFILE_LO = "ML-DSA-65-44"
 
 
 class GenPKeyParams:
@@ -138,6 +139,7 @@ register_profile(RsaBase(DEFAULT_PROFILE_NAME, 4096, 3072, "sha256", "sha256"))
 register_profile(EcdsaBase(ECDSA_PROFILE, "secp384r1", "prime256v1", "sha384", "sha256"))
 register_profile(EcdsaBase(ECDSA_PROFILE_HI, "secp521r1", "secp384r1", "sha512", "sha384"))
 register_profile(MlDsaBase(MLDSA_PROFILE, "ML-DSA-87", "ML-DSA-65"))
+register_profile(MlDsaBase(MLDSA_PROFILE_LO, "ML-DSA-65", "ML-DSA-44"))
 
 
 def get_registered_profile(name):
