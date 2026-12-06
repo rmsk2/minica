@@ -22,7 +22,7 @@ import profiles
 
 ERR_OK = 0
 ERR_NOT_OK = 100
-PROG_VERSION = "1.3.1"
+PROG_VERSION = "1.4.0"
 
 SEC_TYPE_CA = "CA"
 SEC_TYPE_P12 = "PKCS#12"
@@ -301,11 +301,9 @@ class Command:
     def check_profile(ca_dir):
         if (CA_HOME_DIRECTORY / ca_dir / 'profile.txt').exists():
             profile_name = (CA_HOME_DIRECTORY / ca_dir / 'profile.txt').read_text().strip()
-            if profile_name != PROFILE.name:
-                raise SSLCAException(f"The CA was created with the profile {profile_name} and can not be used with {PROFILE.name}")
+            set_profile(profile_name)
         else:
-            if PROFILE.name != profiles.DEFAULT_PROFILE_NAME:
-                raise SSLCAException(f"The CA was created with the profile {profiles.DEFAULT_PROFILE_NAME} and can not be used with {PROFILE.name}")
+            set_profile(profiles.DEFAULT_PROFILE_NAME)
     
     @property
     def help_msg(self):
@@ -363,13 +361,14 @@ class ProfilesCommand(Command):
 class NewCommand(Command):
     def __init__(self, print_messages = SHOW_PROG_OUTPUT):
         super().__init__('new', print_messages)
-        self.help_msg = '       new --ca <name> --org <orgname> [--rootcert <filename>]\n'
+        self.help_msg = '       new --ca <name> --org <orgname> [--rootcert <filename>] [--profile <profile name>]\n'
 
     def __parse_args_alt(self, args):
         parser = argparse.ArgumentParser("minica new command", "minica new <options>", "Create a new CA with the specified name")
         parser.add_argument("-c", "--ca", required=True, help="Name of the new CA")
         parser.add_argument("-o", "--org", required=True, help="Organisation to use in root certificate")
         parser.add_argument("-r", "--rootcert", required=False, help="File into which a DER version of the root certificate is written (optional)")
+        parser.add_argument("-p", "--profile", required=False, help="Name of profile to use (default RSA4K-RSA-3K if missing)")
 
         return parser.parse_args(args[1:])
 
@@ -454,7 +453,7 @@ class NewCommand(Command):
 
             self.report('Done!')
 
-    def make_new(self, ca, org, rootcert = None):
+    def make_new(self, ca, org, rootcert, profile):        
         ca_dir = CA_HOME_DIRECTORY / ca
         ca_key_file = ca_dir / 'private' / 'CAkey.pem'
 
@@ -465,6 +464,11 @@ class NewCommand(Command):
         # Check if CA dir exists
         if ca_dir.is_dir():
             raise SSLCAException("CA dir already exists")
+
+        if profile is None:
+            profile = profiles.DEFAULT_PROFILE_NAME
+        
+        set_profile(profile)
 
         try:
             self.__make_dir(ca, org)
@@ -477,7 +481,7 @@ class NewCommand(Command):
 
     def proc_int(self, args):
         params = self.__parse_args_alt(args)
-        self.make_new(params.ca, params.org, params.rootcert)
+        self.make_new(params.ca, params.org, params.rootcert, params.profile)
 
 
 class FileCleaner:
@@ -1013,10 +1017,6 @@ def init():
 
     if alt_dir != None:
         set_ca_dir(alt_dir)
-
-    profile_name = os.environ.get(CA_PROFILE)
-    if profile_name is not None:
-        set_profile(profile_name)
     
     cdp_url = os.environ.get(CA_CDP_ENV)
     if cdp_url is not None:

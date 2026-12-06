@@ -31,7 +31,6 @@ def divider():
 try:
     minica.REPO.use_new_getters("auto-ca-cache", existing_secret, new_secret)
     minica.set_ca_dir("./")
-    #minica.set_profile(minica.profiles.MLDSA_PROFILE)
     minica.set_cdp_url('http://crl.test.com/test-ca.crl')
     use_legacy = False
 
@@ -43,7 +42,7 @@ try:
     crl = minica.MakeCRLCommand(False)
 
     divider()
-    generator.make_new(CA_NAME, CA_ORG, f"{CA_NAME}_root.crt")
+    generator.make_new(CA_NAME, CA_ORG, f"{CA_NAME}_root.crt", None)
 
     divider()    
     server_issuer.make_server_cert(CA_NAME, ["server1", "server1.test.com"], "server1", "server1.pfx", True, True, use_legacy)
