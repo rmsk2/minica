@@ -160,8 +160,8 @@ key sizes, curves or parameters for the three algorithm families which are suppo
 For a new algorithm family a new profile has to be derived from the `Profile` class. You will then have to at least override the `key_gen_factory()` methods
 and you have to check what options to feed into `GenPKeyParams`.
 
-Due to nature of the algorithms on which the profile `ML-DSA-87-65` is based no en-/decryption operations can be performed using the corresponding keys. This in
-turn means that no S/MIME certificates can be issued with a key usage which would allow en-/decryption when using this profile.
+Due to nature of the algorithms on which the profiles `ML-DSA-87-65` and `ML-DSA-65-44` are based no en-/decryption operations can be performed using the
+corresponding keys. This in turn means that no S/MIME certificates can be issued with a key usage which would allow en-/decryption when using this profile.
 
 # Using `minica` in Python code
 
