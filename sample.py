@@ -48,7 +48,7 @@ try:
     server_issuer.make_server_cert(CA_NAME, ["server1", "server1.test.com"], "server1", "server1.pfx", True, True, use_legacy)
     
     divider()
-    server_issuer.make_server_cert(CA_NAME, ["server2.test.conm"], "server2", "server2.pfx", False, True, use_legacy)
+    server_issuer.make_server_cert(CA_NAME, ["server2.test.com"], "server2", "server2.pfx", False, True, use_legacy)
     
     divider()
     server_issuer.make_server_cert(CA_NAME, ["revoke.test.com", "revoke"], "revoke", "revoke.pfx", False, True, use_legacy)

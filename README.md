@@ -77,7 +77,9 @@ date of such certificates is also coloured in red.
 
 # Cross-certification
 
-The `crosscert` command lets one `minica` CA act as an intermediate CA below another `minica` CA. The command
+The `crosscert` command creates a cross certificate between two CAs. This cross certificate can be used to establish a new trusted
+path from all certificates issued by one CA to the root of another, which lets in essence one CA act as an intermediate CA below
+another CA. The command
 
 ```
 python3 minica.py crosscert --ca "CA 2" --ica "CA 1" -o ica1.pem
@@ -89,24 +91,25 @@ those issued before the cross-certificate was created, can be validated along tw
 
 ```
 end entity cert -> CA 1 root (self-signed)
-end entity cert -> ICA1 -> CA 2 root
+end entity cert -> ICA1 -> CA 2 root (self-signed)
 ```
 
 Nothing has to be reissued. This works because ICA1 has exactly the same subject and contains the same public key as the
 root certificate of `CA 1`, and because the Authority Key Identifier in the certificates of `CA 1` matches the Subject Key
 Identifier of ICA1. The CRLs of `CA 1` can be verified along both chains, too.
 
-The root certificate of `CA 1` is used as the certificate request (`openssl ca -ss_cert`) and the private key of `CA 1` is not used.
+The root certificate of `CA 1` is used as the certificate request (`openssl ca -ss_cert`) and the private key of `CA 1` is not needed.
 The profiles of both CAs may differ. ICA1 is signed with the algorithm of `CA 2`.
 
 The validity of ICA1 is `ROOT_VALID_YEARS` years unless a number of days is specified via `--days`. It never extends beyond
 the expiry date of the root certificate of `CA 2`: a longer validity is cut off at that date. When `--cdp` is present ICA1 contains
 a `CRLDistributionPoint` extension which points to the CDP URL (see below), which should then be the location of the CRL of `CA 2`.
 
-TLS servers which want their server certs (which were issued by `CA 1`) to chain up to `CA 2` should send ICA1 as part of their
+TLS servers which want their server certs issued by `CA 1` to chain up to `CA 2` should send ICA1 as part of their
 certificate chain, e.g. by appending it to the server certificate file. The existence of a cross certificate for a CA `CA 1` does
 not change the config of either of the involved CAs: The sole purpose of this command is to create the cross certificate.
-It is possible to construct paths with more than one cross certificate.
+It is possible to construct paths with more than one cross certificate. You will find an example for creating a three level
+hierarchy in the file `sample_ica.py`.
 
 # Example: Generating a CA, a server and a client certificate
 
@@ -192,7 +195,7 @@ key sizes, curves or parameters for the three algorithm families which are suppo
 For a new algorithm family a new profile has to be derived from the `Profile` class. You will then have to at least override the `key_gen_factory()` methods
 and you have to check what options to feed into `GenPKeyParams`.
 
-Due to nature of the algorithms on which the profiles `ML-DSA-87-65` and `ML-DSA-65-44` are based no en-/decryption operations can be performed using the
+Due to the nature of the algorithms on which all ML-DSA profiles are based no en-/decryption operations can be performed using the
 corresponding keys. This in turn means that no S/MIME certificates can be issued with a key usage which would allow en-/decryption when using this profile.
 
 # Using `minica` in Python code
