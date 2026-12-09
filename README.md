@@ -5,7 +5,8 @@ that OpenSSL has to be installed  on your system, and it has to be in the path o
 One can use `minica` as a command line program or directly in Python code after a corresponding `import minica`. 
 It is intended for issuing certificates in a home or lab setting and is not suitable for large deployments.
 Consequently in order to keep things simple the root cert is used to issue end entity certificates without 
-an intermediate CA. At the moment `minica` supports RSA, ECDSA and ML-DSA. Using the ML-DSA profile allows
+an intermediate CA. If desired a CA can, however, be made to appear as an intermediate CA under another `minica` CA via 
+cross-certification (see below). At the moment `minica` supports RSA, ECDSA and ML-DSA. Using the ML-DSA profile allows
 you to experiment with Post Quantum Cryptography. You will need openssl 3.5 or newer for that to work.
 
 # The command line interface
@@ -20,7 +21,7 @@ The following commands are allowed:
        clientcrt --ca <caname> --cn <name> --pfx <pfxfile> [--cdp] [--legacy]
        srvcrt --ca <caname> --cn <name> [<name> ...] --pem <pemfile> --pfx <pfxfile> [--cdp] [--split] [--legacy]
        mailcrt --ca <caname> --cn <name> --mail <mail address> --type <encauth|enc|auth> --pfx <pfxfile> [--cdp] [--legacy]
-       crl --ca <caname>
+       crl --ca <caname> --out <crl file>
        revoke --ca <caname> --serial <serial number of cert to revoke>
        list --ca <caname>
        show --ca <caname> --serial <serial number of cert to show>
@@ -28,6 +29,7 @@ The following commands are allowed:
        version The version command has no options
        expiry --ca <caname>
        profiles The profiles command has no options
+       crosscert --ca <signing caname> --ica <caname to cross-certify> -o <cross cert file> [--days <days>] [--cdp]
        help The help command has no options
 ```
 
@@ -72,6 +74,39 @@ Finally there is the `expiry` command which lists all non expired certificates i
 `-c/--ca`. The output lists the serial number, the common name and the expiry date. Certificates which are approaching their
 validity end date are followed by a `*` character. If the output is sent to a TTY (instead of a file via `>`) the validity end
 date of such certificates is also coloured in red.
+
+# Cross-certification
+
+The `crosscert` command lets one `minica` CA act as an intermediate CA below another `minica` CA. The command
+
+```
+python3 minica.py crosscert --ca "CA 2" --ica "CA 1" -o ica1.pem
+```
+
+lets `CA 2` issue a CA certificate (a so called cross-certificate, here called ICA1) for the public key and the subject of
+`CA 1`. ICA1 is written in PEM format to the file given by `-o`. Afterwards every certificate issued by `CA 1`, including
+those issued before the cross-certificate was created, can be validated along two chains:
+
+```
+end entity cert -> CA 1 root (self-signed)
+end entity cert -> ICA1 -> CA 2 root
+```
+
+Nothing has to be reissued. This works because ICA1 has exactly the same subject and contains the same public key as the
+root certificate of `CA 1`, and because the Authority Key Identifier in the certificates of `CA 1` matches the Subject Key
+Identifier of ICA1. The CRLs of `CA 1` can be verified along both chains, too.
+
+The root certificate of `CA 1` is used as the certificate request (`openssl ca -ss_cert`) and the private key of `CA 1` is not used.
+The profiles of both CAs may differ. ICA1 is signed with the algorithm of `CA 2`.
+
+The validity of ICA1 is `ROOT_VALID_YEARS` years unless a number of days is specified via `--days`. It never extends beyond
+the expiry date of the root certificate of `CA 2`: a longer validity is cut off at that date. When `--cdp` is present ICA1 contains
+a `CRLDistributionPoint` extension which points to the CDP URL (see below), which should then be the location of the CRL of `CA 2`.
+
+TLS servers which want their server certs (which were issued by `CA 1`) to chain up to `CA 2` should send ICA1 as part of their
+certificate chain, e.g. by appending it to the server certificate file. The existence of a cross certificate for a CA `CA 1` does
+not change the config of either of the involved CAs: The sole purpose of this command is to create the cross certificate.
+It is possible to construct paths with more than one cross certificate.
 
 # Example: Generating a CA, a server and a client certificate
 

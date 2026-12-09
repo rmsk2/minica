@@ -22,7 +22,7 @@ import profiles
 
 ERR_OK = 0
 ERR_NOT_OK = 100
-PROG_VERSION = "1.4.0"
+PROG_VERSION = "1.5.0"
 
 SEC_TYPE_CA = "CA"
 SEC_TYPE_P12 = "PKCS#12"
@@ -810,7 +810,7 @@ class NewMailCommand(Command):
 class MakeCRLCommand(Command):
     def __init__(self, print_messages = SHOW_PROG_OUTPUT):
         super().__init__('crl', print_messages)
-        self.help_msg = '       crl --ca <caname>\n'
+        self.help_msg = '       crl --ca <caname> --out <crl file>\n'
     
     def __parse_args_alt(self, args):
         parser = argparse.ArgumentParser("OpenSSL CA create  CRL command", "minica crl <options>", "Create a new CRL for the CA")
@@ -1009,6 +1009,113 @@ class ExpiryCommand(Command):
         yield from sorted(path.glob("*.pem"))
 
 
+class CrossCertCommand(Command):
+    def __init__(self, print_messages = SHOW_PROG_OUTPUT):
+        super().__init__('crosscert', print_messages)
+        self.help_msg = '       crosscert --ca <signing caname> --ica <caname to cross-certify> -o <cross cert file> [--days <days>] [--cdp]\n'
+
+    def __parse_args_alt(self, args):
+        parser = argparse.ArgumentParser("minica crosscert command", "minica crosscert <options>", "Let one CA issue a cross-certificate for the root of another CA, which makes the other CA an intermediate CA below the signing CA")
+        parser.add_argument("-c", "--ca", required=True, help="Name of the CA which signs the cross-certificate")
+        parser.add_argument("-i", "--ica", required=True, help="Name of the CA whose root key and subject are cross-certified")
+        parser.add_argument("-o", "--out", required=True, help="File into which the cross-certificate is written in PEM format")
+        parser.add_argument("-d", "--days", type=int, required=False, help=f"Validity in days (default {ROOT_VALID_YEARS * 365}). Capped at the expiry of the signing CA's root certificate")
+        parser.add_argument('--cdp', action='store_true', required=False, help="If present include CRL Distribution Point of the signing CA")
+
+        return parser.parse_args(args[1:])
+
+    def __make_config(self, ini, cdp):
+        # The standard policy requires the O of the signing CA. Accept any DN here.
+        policy_section = []
+        policy_section.append(('countryName', 'optional'))
+        policy_section.append(('organizationName', 'optional'))
+        policy_section.append(('organizationalUnitName', 'optional'))
+        policy_section.append(('commonName', 'optional'))
+        policy_section.append(('emailAddress', 'optional'))
+        ini.add_section(('policy_cross', policy_section))
+
+        # SKI and AKI have to be set explicitly. The SKI then matches the AKI of all certificates
+        # issued by the cross-certified CA, as the same key is hashed.
+        ext_section = []
+        ext_section.append(('subjectKeyIdentifier', 'hash'))
+        ext_section.append(('authorityKeyIdentifier', 'keyid:always'))
+        ext_section.append(('basicConstraints', 'critical,CA:true'))
+        ext_section.append(('keyUsage', 'critical,cRLSign, keyCertSign'))
+        if cdp:
+            ext_section.append(('crlDistributionPoints', f'URI:{CDP_URL}'))
+        ini.add_section(('cross_ext', ext_section))
+
+        return ini
+
+    def __calc_validity(self, signer_cert_file, days):
+        if days is None:
+            days = ROOT_VALID_YEARS * 365
+
+        if days <= 0:
+            raise SSLCAException("The validity in days has to be positive")
+
+        signer_cert = x509.load_pem_x509_certificate(signer_cert_file.read_bytes())
+        signer_end = signer_cert.not_valid_after_utc
+        now = datetime.now(timezone.utc)
+
+        if signer_end <= now:
+            raise SSLCAException("The root certificate of the signing CA has expired")
+
+        if now + timedelta(days=days) <= signer_end:
+            return ["-days", str(days)]
+
+        self.report(f"Validity capped at expiry of signing CA's root certificate: {signer_end.ctime()}")
+        return ["-enddate", signer_end.strftime("%Y%m%d%H%M%SZ")]
+
+    def make_cross_cert(self, ca_name, ica_name, out_file, days = None, cdp = False):
+        signer_cert_file = CA_HOME_DIRECTORY / ca_name / 'private' / 'CAcert.pem'
+        subject_cert_file = CA_HOME_DIRECTORY / ica_name / 'private' / 'CAcert.pem'
+
+        if not signer_cert_file.exists():
+            raise SSLCAException(f'CA "{ca_name}" does not exist')
+
+        if not subject_cert_file.exists():
+            raise SSLCAException(f'CA "{ica_name}" does not exist')
+
+        if (CA_HOME_DIRECTORY / ca_name).resolve() == (CA_HOME_DIRECTORY / ica_name).resolve():
+            raise SSLCAException("A CA can not cross-certify itself")
+
+        # The signing CA's key creates the signature, so its profile defines the hash
+        Command.check_profile(ca_name)
+        exc = CmdExecutor()
+        ca_cfg_file = CA_HOME_DIRECTORY / ca_name / 'temp' / 'cross.cnf'
+
+        cleaner = FileCleaner([ca_cfg_file])
+
+        try:
+            validity_opts = self.__calc_validity(signer_cert_file, days)
+
+            ini = INIFile.get_std_sections(ca_name)
+            ini = self.__make_config(ini, cdp)
+            ini.write(ca_cfg_file)
+            pass1 = self.get_secret_func(SEC_TYPE_CA)
+
+            self.report(f"Issuing cross-certificate for CA '{ica_name}' ....")
+
+            # -ss_cert: The self-signed root of the other CA is used as the request. Only its
+            # self-signature is checked, so the private key of that CA is not needed.
+            # -preserveDN: Keep the DN order. Otherwise the subject no longer matches the issuer
+            # of the certificates issued by the cross-certified CA.
+            cmd = ["openssl", "ca", "-notext", "-batch", "-config", ca_cfg_file, "-name", "CA_default", "-ss_cert", subject_cert_file,
+                   "-policy", "policy_cross", "-preserveDN", "-extensions", "cross_ext", "-passin", f"pass:{pass1}", "-out", out_file]
+            cmd += validity_opts
+            exc.exception_str = 'Issuing cross-certificate failed'
+            exc.execute_command(cmd)
+
+            self.report('Done!')
+        finally:
+            cleaner.clean()
+
+    def proc_int(self, args):
+        params = self.__parse_args_alt(args)
+        self.make_cross_cert(params.ca, params.ica, params.out, params.days, params.cdp)
+
+
 def init():
     set_ca_dir(CA_BASE_DIR)
     alt_dir = os.environ.get(CA_ENV)
@@ -1053,7 +1160,7 @@ def run_cli(argv):
     exit_code = 0
     help = HelpCommand()
     
-    commands = [NewCommand(), NewClientCommand(), NewServerCommand(), NewMailCommand(), MakeCRLCommand(), MakeRevokeCommand(), ListCommand(), ShowCommand(), ChangeCAPwCommand(), VersionCommand(), ExpiryCommand(), ProfilesCommand()]
+    commands = [NewCommand(), NewClientCommand(), NewServerCommand(), NewMailCommand(), MakeCRLCommand(), MakeRevokeCommand(), ListCommand(), ShowCommand(), ChangeCAPwCommand(), VersionCommand(), ExpiryCommand(), ProfilesCommand(), CrossCertCommand()]
     # help has to be the last command in the list
     commands.append(help)
     help.set_commands(commands)
