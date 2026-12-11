@@ -77,39 +77,49 @@ date of such certificates is also coloured in red.
 
 # Cross-certification
 
-The `crosscert` command creates a cross certificate between two CAs. This cross certificate can be used to establish a new trusted
-path from all certificates issued by one CA to the root of another, which lets in essence one CA act as an intermediate CA below
-another CA. The command
+In the textbook PKI setup there is one root CA and several issuing CAs derived from this root. The task of the issuing CAs 
+is to create end entity certificates and the only purpose of the root CA is to issue the intermediate CA certificates of the
+issuing CAs. As stated above this is a bit overblown for a lab or home setting, if one is primarily interested in creating
+a small number of end entity certificates. On the other hand even in such scenarios the need to have a classical setup may
+arise for testing purposes.
+
+`minica` has always offered the functionality to operate more than one CA in parallel to one another and the `crosscert` command
+lets you organize two or more of these CAs in such a way that in path validation one CA appears as a subordinate CA to another.
+Or in other words a root CA can create an intermediate certificate for another (preexisting) CA. The only non standard element
+of this setup is that the root CA is still able to issue end entity certificates. If you refrain from doing so you in essence
+have a textbook setup with a root CA and an issuing CA.
+
+It is interesting to note that the typical description of a certificate *hierarchy* where the intermediate is *subordinate*
+to the root CA has no tangible technical footprint. The classical view that the root CA controls the intermediate CA happens purely
+on an organizational level. From the vantage point of `minica` there is one CA (the root) which, by issuing a cross certificate,
+declares that it trusts all certificates issued by another CA (the intermediate) while the intermediate is not affected by that
+in any way. One could call this a PGP-style X.509 web of trust.
+
+Technically, a cross certificate is created by the `crosscert` command. The command
 
 ```
 python3 minica.py crosscert --ca "CA 2" --ica "CA 1" -o ica1.pem
 ```
 
-lets `CA 2` issue a CA certificate (a so called cross-certificate, here called ICA1) for the public key and the subject of
-`CA 1`. ICA1 is written in PEM format to the file given by `-o`. Afterwards every certificate issued by `CA 1`, including
-those issued before the cross-certificate was created, can be validated along two chains:
+lets `CA 2` issue a cross-certificate (here called ICA1) for the public key and the subject of `CA 1`. ICA1 is written in PEM format
+to the file given by `-o`. Afterwards every certificate issued by `CA 1`, including those issued before the cross-certificate was created,
+can be validated along two chains:
 
 ```
 end entity cert -> CA 1 root (self-signed)
 end entity cert -> ICA1 -> CA 2 root (self-signed)
 ```
 
-Nothing has to be reissued. This works because ICA1 has exactly the same subject and contains the same public key as the
-root certificate of `CA 1`, and because the Authority Key Identifier in the certificates of `CA 1` matches the Subject Key
-Identifier of ICA1. The CRLs of `CA 1` can be verified along both chains, too.
-
-The root certificate of `CA 1` is used as the certificate request (`openssl ca -ss_cert`) and the private key of `CA 1` is not needed.
+Nothing has to be reissued. The root certificate of `CA 1` is used as the certificate request and the private key of `CA 1` is not needed.
 The profiles of both CAs may differ. ICA1 is signed with the algorithm of `CA 2`.
 
 The validity of ICA1 is `ROOT_VALID_YEARS` years unless a number of days is specified via `--days`. It never extends beyond
 the expiry date of the root certificate of `CA 2`: a longer validity is cut off at that date. When `--cdp` is present ICA1 contains
 a `CRLDistributionPoint` extension which points to the CDP URL (see below), which should then be the location of the CRL of `CA 2`.
+You will find an example for creating a three level "hierarchy" in the file `sample_ica.py`.
 
-TLS servers which want their server certs issued by `CA 1` to chain up to `CA 2` should send ICA1 as part of their
-certificate chain, e.g. by appending it to the server certificate file. The existence of a cross certificate for a CA `CA 1` does
-not change the config of either of the involved CAs: The sole purpose of this command is to create the cross certificate.
-It is possible to construct paths with more than one cross certificate. You will find an example for creating a three level
-hierarchy in the file `sample_ica.py`.
+If you set up a TLS server using a cross certificate you should send the cross certificate in the TLS handshake but you
+must not include the intermediate's original root certificate (which was generated when the CA was created using the `new` command).
 
 # Example: Generating a CA, a server and a client certificate
 
