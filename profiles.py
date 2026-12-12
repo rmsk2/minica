@@ -6,7 +6,7 @@ ECDSA_PROFILE_HI = "P521-P384"
 MLDSA_PROFILE = "ML-DSA-87-65"
 MLDSA_PROFILE_LO = "ML-DSA-65-44"
 MLDSA_PROFILE_EQUAL = "ML-DSA-65-65"
-
+PQC_MIXED = "SLH-192-ML-65"
 
 class GenPKeyParams:
     def __init__(self, algorithm, pkeyopts=()):
@@ -108,7 +108,7 @@ class EcdsaBase(Profile):
         return "keyAgreement"
 
 
-class MlDsaBase(Profile):
+class PqcSigOnlyIntrinsicHash(Profile):
     def __init__(self, name, root_parms, ee_parms):
         super().__init__(name)
         self._root_key_spec = root_parms
@@ -143,9 +143,10 @@ register_profile(RsaBase(RSA_PROFILE_EQUAL, 4096, 4096, "sha384", "sha384"))
 register_profile(EcdsaBase(ECDSA_PROFILE, "secp384r1", "prime256v1", "sha384", "sha256"))
 register_profile(EcdsaBase(ECDSA_PROFILE_EQUAL, "secp384r1", "secp384r1", "sha384", "sha384"))
 register_profile(EcdsaBase(ECDSA_PROFILE_HI, "secp521r1", "secp384r1", "sha512", "sha384"))
-register_profile(MlDsaBase(MLDSA_PROFILE, "ML-DSA-87", "ML-DSA-65"))
-register_profile(MlDsaBase(MLDSA_PROFILE_EQUAL, "ML-DSA-65", "ML-DSA-65"))
-register_profile(MlDsaBase(MLDSA_PROFILE_LO, "ML-DSA-65", "ML-DSA-44"))
+register_profile(PqcSigOnlyIntrinsicHash(MLDSA_PROFILE, "ML-DSA-87", "ML-DSA-65"))
+register_profile(PqcSigOnlyIntrinsicHash(MLDSA_PROFILE_EQUAL, "ML-DSA-65", "ML-DSA-65"))
+register_profile(PqcSigOnlyIntrinsicHash(MLDSA_PROFILE_LO, "ML-DSA-65", "ML-DSA-44"))
+register_profile(PqcSigOnlyIntrinsicHash(PQC_MIXED, "SLH-DSA-SHA2-192s", "ML-DSA-65"))
 
 
 def get_registered_profile(name):
